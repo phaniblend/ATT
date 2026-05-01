@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Transcriber - GitHub Pages</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 p-10">
+    <div class="max-w-3xl mx-auto bg-white p-8 rounded-2xl shadow-xl">
+        <h1 class="text-3xl font-bold text-blue-600 mb-4">Offline AI Transcriber</h1>
+        <p class="text-gray-600 mb-6">Runs 100% in your browser. No data leaves your computer.</p>
+
+        <div id="status" class="mb-4 p-3 bg-blue-100 text-blue-700 rounded hidden">Initializing AI...</div>
+
+        <input type="file" id="fileInput" class="block w-full text-sm text-slate-500 border rounded-lg cursor-pointer bg-slate-50 p-2 mb-4">
+        
+        <div class="w-full bg-gray-200 rounded-full h-2.5 mb-6">
+            <div id="progressBar" class="bg-blue-600 h-2.5 rounded-full" style="width: 0%"></div>
+        </div>
+
+        <div id="output" class="p-4 bg-slate-900 text-green-400 font-mono rounded-lg h-80 overflow-y-auto whitespace-pre-wrap text-sm">
+            Upload a file to begin...
+        </div>
+    </div>
+
+    <script type="module">
+        const worker = new Worker('./worker.js', { type: 'module' });
+
+        const fileInput = document.getElementById('fileInput');
+        const output = document.getElementById('output');
+        const status = document.getElementById('status');
+        const progressBar = document.getElementById('progressBar');
+
+        fileInput.onchange = async (e) => {
+            const file = e.target.files[0];
+            status.classList.remove('hidden');
+            status.innerText = "Loading AI Model (First time takes a moment)...";
+            
+            // Send file to worker
+            worker.postMessage({ audio: await file.arrayBuffer() });
+        };
+
+        worker.onmessage = (e) => {
+            const { type, message, data } = e.data;
+            if (type === 'status') status.innerText = message;
+            if (type === 'progress') progressBar.style.width = `${data}%`;
+            if (type === 'result') {
+                output.innerText += `\n[${data.timestamp}] ${data.text}`;
+                output.scrollTop = output.scrollHeight;
+            }
+            if (type === 'done') status.innerText = "Transcription Complete!";
+        };
+    </script>
+</body>
+</html>
