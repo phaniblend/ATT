@@ -1,25 +1,33 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>AI Transcriber - GitHub Pages</title>
+    <title>AI Transcriber (With Progress)</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-50 p-10">
-    <div class="max-w-3xl mx-auto bg-white p-8 rounded-2xl shadow-xl">
-        <h1 class="text-3xl font-bold text-blue-600 mb-4">Offline AI Transcriber</h1>
-        <p class="text-gray-600 mb-6">Runs 100% in your browser. No data leaves your computer.</p>
+<body class="bg-slate-50 p-10 font-sans">
+    <div class="max-w-3xl mx-auto bg-white p-8 rounded-2xl shadow-xl border border-slate-200">
+        <h1 class="text-3xl font-bold text-blue-600 mb-2">AI Transcriber</h1>
+        <p class="text-slate-500 mb-8">Process video/audio files 100% locally on your machine.</p>
 
-        <div id="status" class="mb-4 p-3 bg-blue-100 text-blue-700 rounded hidden">Initializing AI...</div>
+        <div id="statusContainer" class="hidden mb-6 bg-blue-50 p-4 rounded-xl border border-blue-100">
+            <div id="statusText" class="text-sm font-semibold text-blue-700 mb-2 italic">Waiting for file...</div>
+            <div class="w-full bg-slate-200 rounded-full h-3">
+                <div id="downloadBar" class="bg-blue-600 h-3 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <div id="fileDetail" class="text-xs text-blue-400 mt-2">Initializing AI components...</div>
+        </div>
 
-        <input type="file" id="fileInput" class="block w-full text-sm text-slate-500 border rounded-lg cursor-pointer bg-slate-50 p-2 mb-4">
+        <label class="block mb-6">
+            <span class="sr-only">Choose file</span>
+            <input type="file" id="fileInput" accept="audio/*,video/*"
+                class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
+        </label>
         
-        <div class="w-full bg-gray-200 rounded-full h-2.5 mb-6">
-            <div id="progressBar" class="bg-blue-600 h-2.5 rounded-full" style="width: 0%"></div>
+        <div id="output" class="p-5 bg-slate-900 text-emerald-400 font-mono rounded-xl h-[400px] overflow-y-auto text-sm leading-relaxed border border-slate-800 shadow-inner">
+            <span class="opacity-50 italic">// Transcript output will appear here...</span>
         </div>
 
-        <div id="output" class="p-4 bg-slate-900 text-green-400 font-mono rounded-lg h-80 overflow-y-auto whitespace-pre-wrap text-sm">
-            Upload a file to begin...
-        </div>
+        <button onclick="copyAll()" class="mt-4 px-6 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 active:scale-95 transition-all text-sm font-medium">📋 Copy Transcript</button>
     </div>
 
     <script type="module">
@@ -27,27 +35,54 @@
 
         const fileInput = document.getElementById('fileInput');
         const output = document.getElementById('output');
-        const status = document.getElementById('status');
-        const progressBar = document.getElementById('progressBar');
+        const statusContainer = document.getElementById('statusContainer');
+        const statusText = document.getElementById('statusText');
+        const downloadBar = document.getElementById('downloadBar');
+        const fileDetail = document.getElementById('fileDetail');
 
         fileInput.onchange = async (e) => {
             const file = e.target.files[0];
-            status.classList.remove('hidden');
-            status.innerText = "Loading AI Model (First time takes a moment)...";
+            if (!file) return;
+
+            statusContainer.classList.remove('hidden');
+            statusText.innerText = "Starting engine...";
+            output.innerText = "// Initializing... please wait.";
             
-            // Send file to worker
-            worker.postMessage({ audio: await file.arrayBuffer() });
+            const arrayBuffer = await file.arrayBuffer();
+            worker.postMessage({ audio: arrayBuffer });
         };
 
         worker.onmessage = (e) => {
-            const { type, message, data } = e.data;
-            if (type === 'status') status.innerText = message;
-            if (type === 'progress') progressBar.style.width = `${data}%`;
-            if (type === 'result') {
-                output.innerText += `\n[${data.timestamp}] ${data.text}`;
+            const { type, status, file, progress, result } = e.data;
+
+            if (type === 'download-progress') {
+                statusText.innerText = `Downloading AI Model...`;
+                fileDetail.innerText = `File: ${file}`;
+                downloadBar.style.width = `${progress}%`;
+            }
+
+            if (type === 'transcribing') {
+                statusText.innerText = "Transcribing (this may take a minute)...";
+                downloadBar.style.width = '100%';
+                downloadBar.classList.replace('bg-blue-600', 'bg-emerald-500');
+            }
+
+            if (type === 'chunk') {
+                if (output.innerText.includes('//')) output.innerText = '';
+                const line = `\n[${result.timestamp}] ${result.text}`;
+                output.innerText += line;
                 output.scrollTop = output.scrollHeight;
             }
-            if (type === 'done') status.innerText = "Transcription Complete!";
+
+            if (type === 'done') {
+                statusText.innerText = "✅ Complete!";
+                fileDetail.innerText = "All audio processed.";
+            }
+        };
+
+        window.copyAll = () => {
+            navigator.clipboard.writeText(output.innerText);
+            alert("Copied to clipboard!");
         };
     </script>
 </body>
